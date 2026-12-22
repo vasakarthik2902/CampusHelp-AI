@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="te" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KisanAlert AI — Smart Agricultural Weather Dashboard</title>
+
+  <!-- Google Fonts: Inter & Noto Sans Telugu -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Telugu', 'sans-serif'],
+            te: ['Noto Sans Telugu', 'Inter', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-family: 'Inter', 'Noto Sans Telugu', sans-serif;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    }
+    .speaking-pulse {
+      animation: pulse-ring 1.3s ease-in-out infinite;
+    }
+    @keyframes dot-blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .live-dot {
+      animation: dot-blink 2s ease-in-out infinite;
+    }
+    /* Custom thin scrollbar for horizontal timeline & logs */
+    .thin-scroll::-webkit-scrollbar {
+      height: 5px;
+      width: 5px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    /* Print / Advisory Poster Styles */
+    @media print {
+      body { background: #ffffff !important; }
+      .no-print { display: none !important; }
+      #print-header { display: flex !important; }
+      .card-print {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+    }
+
+    /* ==================== WEATHER-REACTIVE BACKGROUND ENGINE ==================== */
+    #weather-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
+      transition: background 0.9s ease;
+    }
+    #weather-bg.mode-normal {
+      background: linear-gradient(135deg, #ecfdf5 0%, #f1f5f9 55%, #e0f2fe 100%);
+    }
+    #weather-bg.mode-rain {
+      background: linear-gradient(180deg, #0f172a 0%, #1e293b 48%, #334155 100%);
+    }
+    #weather-bg.mode-heat {
+      background: linear-gradient(160deg, #fef3c7 0%, #fdba74 42%, #ea580c 100%);
+    }
+    #weather-bg.mode-wind {
+      background: linear-gradient(135deg, #0f766e 0%, #1e3a5f 55%, #334155 100%);
+    }
+
+    .weather-layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+    #weather-bg.mode-rain .layer-rain,
+    #weather-bg.mode-heat .layer-heat,
+    #weather-bg.mode-wind .layer-wind {
+      opacity: 1;
+    }
+
+    /* Heavy Rain: drifting storm clouds + lightning ambiance */
+    @keyframes cloud-drift {
+      0% { transform: translateX(-22%); }
+      100% { transform: translateX(120%); }
+    }
+    @keyframes lightning-glow {
+      0%, 91%, 94%, 100% { opacity: 0; }
+      92% { opacity: 0.28; }
+      93% { opacity: 0.08; }
+      95% { opacity: 0.2; }
+    }
+    .storm-cloud {
+      position: absolute;
+      fill: #020617;
+      opacity: 0.52;
+      animation: cloud-drift linear infinite;
+    }
+    .lightning-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 15%, rgba(224, 242, 254, 0.9), transparent 65%);
+      animation: lightning-glow 9s infinite;
+    }
+
+    /* Extreme Heat: pulsing sun orb + rising shimmer */
+    @keyframes sun-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.09); opacity: 1; }
+    }
+    @keyframes heat-wave {
+      0%, 100% { transform: translateY(0) scaleX(1); }
+      50% { transform: translateY(-10px) scaleX(1.04); }
+    }
+    .sun-orb {
+      position: absolute;
+      top: -60px;
+      right: -40px;
+      width: 340px;
+      height: 340px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, #fef08a 0%, #fbbf24 38%, rgba(249, 115, 22, 0.25) 68%, transparent 80%);
+      filter: blur(2px);
+      animation: sun-pulse 4.5s ease-in-out infinite;
+    }
+    .heat-haze {
+      position: absolute;
+      left: -5%;
+      right: -5%;
+      bottom: -20px;
+      height: 180px;
+      background: linear-gradient(180deg, transparent 0%, rgba(254, 243, 199, 0.35) 55%, rgba(253, 186, 116, 0.45) 100%);
+      filter: blur(12px);
+      animation: heat-wave 5s ease-in-out infinite;
+    }
+
+    /* Strong Wind: sweeping breeze streaks + drifting leaves */
+    @keyframes wind-streak {
+      0% { transform: translateX(-110%); opacity: 0; }
+      20% { opacity: 0.55; }
+      80% { opacity: 0.45; }
+      100% { transform: translateX(120vw); opacity: 0; }
+    }
+    @keyframes leaf-blow {
+      0% { transform: translate(-10vw, 0) rotate(0deg); opacity: 0; }
+      15% { opacity: 0.75; }
+      85% { opacity: 0.6; }
+      100% { transform: translate(115vw, 90px) rotate(540deg); opacity: 0; }
+    }
+    .wind-line {
+      position: absolute;
+      height: 2px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, transparent, rgba(204, 251, 241, 0.8), transparent);
+      animation: wind-streak linear infinite;
+    }
+    .wind-leaf {
+      position: absolute;
+      font-size: 18px;
+      opacity: 0;
+      animation: leaf-blow linear infinite;
+    }
+
+    /* Frosted-glass readability boost for cards over dynamic backgrounds */
+    .glass-card {
+      background-color: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- ==================== DYNAMIC WEATHER-REACTIVE BACKGROUND ==================== -->
+  <div id="weather-bg" class="mode-normal no-print" aria-hidden="true">
+    <!-- Heavy Rain Layer -->
+    <div class="weather-layer layer-rain">
+      <div class="lightning-flash"></div>
+      <svg class="storm-cloud" style="top:-10px;width:460px;animation-duration:44s;" viewBox="0 0 320 120">
+        <path d="M40 95h230c28 0 45-16 45-36 0-18-14-34-34-36-7-14-22-23-40-23-12 0-24 5-32 13-9-8-22-13-36-13-25 0-46 16-52 38-18 2-32 14-32 30 0 15 14 27 51 27z"/>
+      </svg>
+      <svg class="storm-cloud" style="top:35px;width:540px;opacity:0.4;animation-duration:62s;animation-delay:-18s;" viewBox="0 0 320 120">
+        <path d="M40 95h230c28 0 45-16 45-36 0-18-14-34-34-36-7-14-22-23-40-23-12 0-24 5-32 13-9-8-22-13-36-13-25 0-46 16-52 38-18 2-32 14-32 30 0 15 14 27 51 27z"/>
+      </svg>
+      <canvas id="rain-canvas" class="w-full h-full"></canvas>
+    </div>
+
+    <!-- Extreme Heat Layer -->
+    <div class="weather-layer layer-heat">
+      <div class="sun-orb"></div>
+      <div class="heat-haze"></div>
+    </div>
+
+    <!-- Strong Wind Layer -->
+    <div class="weather-layer layer-wind" id="wind-layer"></div>
+  </div>
+
+  <!-- Print-only Header -->
+  <div id="print-header" class="hidden items-center justify-between px-6 py-4 border-b border-slate-200 mb-4">
+    <div>
+      <h1 class="text-xl font-extrabold text-emerald-800">KisanAlert AI — Advisory Card</h1>
+      <p id="print-meta" class="text-xs text-slate-500 mt-0.5"></p>
+    </div>
+    <div class="text-right">
+      <span class="text-xs font-bold text-emerald-700 uppercase">IGNITE 2026 • PS 7</span>
+      <p class="text-[11px] text-slate-500">Smart Agricultural Weather & Alert System</p>
+    </div>
+  </div>
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm shadow-emerald-200">
+          <i data-lucide="sprout" class="w-5 h-5"></i>
+        </div>
+        <div class="hidden sm:block leading-tight">
+          <div class="text-sm font-extrabold tracking-tight text-slate-900">KisanAlert <span class="text-emerald-600">AI</span></div>
+          <div class="text-[10px] font-medium text-slate-500">Smart Farm Weather</div>
+        </div>
+      </div>
+
+      <!-- Compact Village Selector Chip -->
+      <button onclick="openVillageModal()" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 transition text-xs font-semibold text-slate-800 max-w-[180px] sm:max-w-xs truncate">
+        <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+        <span id="nav-village-name" class="truncate">Dakamarri, AP</span>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+      </button>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Language Toggle -->
+        <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+          <button id="lang-te-btn" onclick="setLanguage('te')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold font-te transition bg-emerald-600 text-white shadow-sm">
+            తెలుగు
+          </button>
+          <button id="lang-en-btn" onclick="setLanguage('en')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-600 hover:text-slate-900">
+            EN
+          </button>
+        </div>
+
+        <!-- Print / Save Poster -->
+        <button onclick="printAdvisory()" title="Print / Save Advisory Card" class="p-2 rounded-xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-600 hover:text-emerald-700 transition">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Settings Gear -->
+        <button onclick="openSettingsModal()" title="API Key & Alert Thresholds" class="p-2 rounded-xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-600 hover:text-emerald-700 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN DASHBOARD ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+    <!-- OFFLINE BANNER (Hidden when online) -->
+    <div id="offline-banner" class="hidden no-print">
+      <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold shadow-sm">
+        <i data-lucide="wifi-off" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+        <span id="offline-banner-text">Offline Mode — showing cached forecast</span>
+        <button onclick="fetchWeather()" class="ml-1 px-2 py-0.5 rounded-full bg-amber-200/70 hover:bg-amber-300/70 text-[10px] font-bold transition">Retry</button>
+      </div>
+    </div>
+
+    <!-- ==================== ROW 1: HERO WEATHER (2/3) + SMART ALERT STATUS (1/3) ==================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Hero Weather Card (2/3 width) -->
+      <div class="lg:col-span-8 rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 text-white p-5 sm:p-6 shadow-lg shadow-emerald-900/10 flex flex-col justify-between gap-5 card-print">
+        <!-- Top Row: Location + Live Badge -->
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 text-emerald-100 text-xs font-medium">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+              <span id="hero-location-name">Dakamarri, Andhra Pradesh</span>
+              <span class="opacity-60">•</span>
+              <span id="hero-coords" class="font-mono text-[11px] opacity-85">17.9922°N, 83.4281°E</span>
+            </div>
+            <div class="mt-2 flex items-center gap-3">
+              <span id="hero-temp" class="text-5xl sm:text-6xl font-extrabold tracking-tight">--°</span>
+              <div>
+                <div class="flex items-center gap-1.5 text-lg font-bold">
+                  <i id="hero-cond-icon" data-lucide="cloud-sun" class="w-5 h-5 text-emerald-200"></i>
+                  <span id="hero-condition">Loading...</span>
+                </div>
+                <div id="hero-timestamp" class="text-xs text-emerald-100/80 mt-0.5">Updating forecast...</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/20 text-[11px] font-semibold">
+            <span class="w-2 h-2 rounded-full bg-emerald-300 live-dot"></span>
+            <span id="hero-source-badge">Live: Open-Meteo</span>
+          </div>
+        </div>
+
+        <!-- Middle Metrics Pills -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/15 px-3.5 py-2.5">
+            <div class="flex items-center gap-1.5 text-[11px] text-emerald-100 font-medium">
+              <i data-lucide="cloud-rain" class="w-3.5 h-3.5 text-sky-200"></i> Rain Chance
+            </div>
+            <div id="hero-rain-prob" class="text-xl sm:text-2xl font-extrabold mt-0.5">--%</div>
+          </div>
+          <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/15 px-3.5 py-2.5">
+            <div class="flex items-center gap-1.5 text-[11px] text-emerald-100 font-medium">
+              <i data-lucide="droplets" class="w-3.5 h-3.5 text-emerald-200"></i> Humidity
+            </div>
+            <div id="hero-humidity" class="text-xl sm:text-2xl font-extrabold mt-0.5">--%</div>
+          </div>
+          <div class="rounded-2xl bg-white/15 backdrop-blur-sm border border-white/15 px-3.5 py-2.5">
+            <div class="flex items-center gap-1.5 text-[11px] text-emerald-100 font-medium">
+              <i data-lucide="wind" class="w-3.5 h-3.5 text-teal-200"></i> Wind
+            </div>
+            <div id="hero-wind" class="text-xl sm:text-2xl font-extrabold mt-0.5">-- <span class="text-xs font-semibold">km/h</span></div>
+          </div>
+        </div>
+
+        <!-- Compact 5-Day Forecast Strip -->
+        <div id="forecast-5day" class="grid grid-cols-5 gap-2 pt-3 border-t border-white/15">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Smart Alert Status Card (1/3 width) -->
+      <div id="status-card" class="lg:col-span-4 rounded-3xl glass-card border border-slate-200/80 p-5 shadow-sm flex flex-col justify-between gap-4 card-print">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Smart Alert Filter</span>
+            <span id="status-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Quiet Mode
+            </span>
+          </div>
+
+          <!-- Big Visual Indicator -->
+          <div id="status-banner" class="rounded-2xl p-4 bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+            <div id="status-icon-wrap" class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+              <i id="status-icon" data-lucide="shield-check" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <h2 id="status-headline" class="text-sm font-extrabold text-emerald-950 font-te leading-snug">All Clear — No Critical Alert</h2>
+              <p id="status-subline" class="text-xs text-emerald-800/80 mt-0.5 font-te">Thresholds not breached.</p>
+            </div>
+          </div>
+
+          <!-- Voice Read-Aloud Button -->
+          <button id="voice-btn" onclick="toggleSpeech()" class="w-full py-2.5 px-4 rounded-2xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm no-print">
+            <i data-lucide="volume-2" class="w-4 h-4"></i>
+            <span id="voice-btn-label" class="font-te">వినండి / Listen</span>
+          </button>
+        </div>
+
+        <!-- Compact 4-Pill Scenario Simulator -->
+        <div class="pt-3 border-t border-slate-100 no-print">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Scenario Simulator (Demo)</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button data-scenario="live" onclick="setScenario('live')" class="scen-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition bg-emerald-600 text-white border-emerald-600">
+              ● Live
+            </button>
+            <button data-scenario="rain" onclick="setScenario('rain')" class="scen-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition bg-slate-50 text-slate-700 border-slate-200 hover:bg-sky-50 hover:text-sky-700">
+              🌧️ Rain 75%
+            </button>
+            <button data-scenario="heat" onclick="setScenario('heat')" class="scen-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50 hover:text-amber-700">
+              ☀️ Heat 42°C
+            </button>
+            <button data-scenario="wind" onclick="setScenario('wind')" class="scen-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition bg-slate-50 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700">
+              💨 Wind 48km/h
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ROW 2: CROP ADVISORY & CHECKLIST (1/2) + 24H SPRAYING WINDOW (1/2) ==================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+      <!-- Left Card: Crop + Growth Stage Advisory & Action Checklist -->
+      <div class="rounded-3xl glass-card border border-slate-200/80 p-5 shadow-sm flex flex-col gap-4 card-print">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+              <i data-lucide="leaf" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Crop Advisory</h3>
+              <p id="rule-tag" class="text-[10px] font-mono text-slate-400">paddy + vegetative + normal</p>
+            </div>
+          </div>
+
+          <!-- Compact Crop & Stage Dropdowns -->
+          <div class="flex items-center gap-2 no-print">
+            <select id="crop-select" onchange="setCrop(this.value)" class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500">
+              <option value="paddy">🌾 Paddy / వరి</option>
+              <option value="cotton">☁️ Cotton / పత్తి</option>
+              <option value="chilli">🌶️ Chilli / మిరప</option>
+              <option value="maize">🌽 Maize / మొక్కజొన్న</option>
+              <option value="groundnut">🥜 Groundnut / వేరుశనగ</option>
+              <option value="sugarcane">🎋 Sugarcane / చెరకు</option>
+              <option value="tomato">🍅 Tomato / టమాటా</option>
+            </select>
+            <select id="stage-select" onchange="setStage(this.value)" class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 outline-none focus:border-emerald-500">
+              <option value="sowing">Sowing</option>
+              <option value="vegetative" selected>Vegetative</option>
+              <option value="flowering">Flowering</option>
+              <option value="harvest">Harvest</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Concise Advice Box -->
+        <div id="advice-box" class="rounded-2xl p-4 bg-emerald-50/70 border border-emerald-200/80">
+          <p id="advice-primary" class="text-sm sm:text-base font-bold text-slate-900 font-te leading-snug"></p>
+          <p id="advice-secondary" class="text-xs text-slate-500 mt-1 leading-snug"></p>
+        </div>
+
+        <!-- 3-Item Farmer Action Checklist with Mini Progress Bar -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="check-square" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span id="checklist-label">Action Checklist</span>
+            </span>
+            <span id="checklist-count" class="text-[11px] font-bold text-emerald-700">0/3</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="checklist-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div id="checklist-items" class="grid grid-cols-1 gap-1.5 pt-1">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Card: 24-Hour Spraying Window -->
+      <div class="rounded-3xl glass-card border border-slate-200/80 p-5 shadow-sm flex flex-col justify-between gap-4 card-print">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+              <i data-lucide="clock" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">24-Hour Spraying Window</h3>
+              <p class="text-[11px] text-slate-500">Hourly wind, rain & humidity check</p>
+            </div>
+          </div>
+          <span id="spray-best-pill" class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+            Best: Calculating...
+          </span>
+        </div>
+
+        <!-- Legend -->
+        <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Go</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Caution</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> No-Go</span>
+        </div>
+
+        <!-- Horizontal Scrollable Timeline -->
+        <div id="spray-timeline" class="flex gap-2 overflow-x-auto pb-2 thin-scroll snap-x">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Mini Summary Strip -->
+        <div class="rounded-2xl bg-slate-50 border border-slate-200/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+          <span class="text-slate-600 font-medium">Safe spray rule: Rain &lt; 25% &amp; Wind &lt; 18 km/h</span>
+          <span id="spray-go-count" class="font-bold text-emerald-700">-- safe hrs</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ROW 3: ALERT DELIVERY PREVIEW (1/2) + ALERT HISTORY LOG (1/2) ==================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5 no-print">
+
+      <!-- Left Card: Mobile Chat Mockup & Subscribe -->
+      <div class="rounded-3xl glass-card border border-slate-200/80 p-5 shadow-sm flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Alert Delivery Preview</h3>
+              <p class="text-[11px] text-slate-500">Exact message sent in selected language</p>
+            </div>
+          </div>
+
+          <!-- Channel Tabs -->
+          <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+            <button data-ch="telegram" onclick="setChannel('telegram')" class="ch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 text-white transition">Telegram</button>
+            <button data-ch="whatsapp" onclick="setChannel('whatsapp')" class="ch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">WhatsApp</button>
+            <button data-ch="sms" onclick="setChannel('sms')" class="ch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition">SMS</button>
+          </div>
+        </div>
+
+        <!-- Mobile Chat Mockup -->
+        <div id="chat-frame" class="rounded-2xl bg-slate-100 border border-slate-200 p-3.5">
+          <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200/80 text-[11px]">
+            <span id="chat-header-title" class="font-bold text-sky-700 flex items-center gap-1.5">
+              <i data-lucide="bot" class="w-3.5 h-3.5"></i> KisanAlert Bot
+            </span>
+            <span class="text-slate-400 font-medium" id="chat-time">Now</span>
+          </div>
+          <div id="chat-bubble" class="rounded-2xl rounded-tl-sm bg-white border border-slate-200 p-3 text-xs leading-relaxed text-slate-800 whitespace-pre-line font-te shadow-sm"></div>
+        </div>
+
+        <!-- Action Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <a id="share-tg" href="#" target="_blank" rel="noopener" class="py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i> Telegram
+          </a>
+          <a id="share-wa" href="#" target="_blank" rel="noopener" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp
+          </a>
+          <button onclick="copyAlertMessage()" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy
+          </button>
+          <button onclick="simulateDelivery()" class="py-2 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i> Simulate
+          </button>
+        </div>
+
+        <!-- Compact Collapsible Subscribe Farmer Form -->
+        <details class="group rounded-2xl bg-slate-50 border border-slate-200/80 overflow-hidden">
+          <summary class="px-3.5 py-2.5 text-xs font-bold text-slate-700 cursor-pointer flex items-center justify-between list-none select-none">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5 text-emerald-600"></i> Subscribe Farmer for Alerts
+            </span>
+            <span id="sub-count-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">0 saved</span>
+          </summary>
+          <form onsubmit="saveSubscriber(event)" class="px-3.5 pb-3.5 pt-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="sub-name" required placeholder="Farmer Name" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs outline-none focus:border-emerald-500" />
+            <input id="sub-phone" required placeholder="Phone / Telegram ID" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs outline-none focus:border-emerald-500" />
+            <button type="submit" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Save</button>
+          </form>
+        </details>
+      </div>
+
+      <!-- Right Card: Alert History Log -->
+      <div class="rounded-3xl glass-card border border-slate-200/80 p-5 shadow-sm flex flex-col gap-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+              <i data-lucide="history" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Recent Alerts Log</h3>
+              <p class="text-[11px] text-slate-500">10-min anti-fatigue duplicate cooldown</p>
+            </div>
+          </div>
+          <button onclick="clearAlertLog()" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-600 transition">Clear</button>
+        </div>
+
+        <div id="cooldown-pill" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-semibold text-amber-900 flex items-center gap-2">
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+          <span id="cooldown-text">Suppressed by cooldown.</span>
+        </div>
+
+        <div class="flex-1 overflow-y-auto max-h-72 thin-scroll">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                <th class="pb-2">Time</th>
+                <th class="pb-2">Village</th>
+                <th class="pb-2">Status</th>
+                <th class="pb-2 text-right">Channel</th>
+              </tr>
+            </thead>
+            <tbody id="alert-log-body" class="divide-y divide-slate-100 text-xs">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== VILLAGE SEARCH MODAL ==================== -->
+  <div id="village-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-3xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Select Village</h3>
+        <button onclick="closeVillageModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Search Input + GPS Button -->
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="village-search-input" oninput="handleVillageSearch(this.value)" placeholder="Search village or town..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs outline-none focus:border-emerald-500" />
+        </div>
+        <button onclick="useGPSLocation()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
+          <i data-lucide="crosshair" class="w-3.5 h-3.5"></i> GPS
+        </button>
+      </div>
+
+      <!-- Quick-select AP/TS Chips -->
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">AP / TS Quick Select</div>
+        <div id="preset-chips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Search Results -->
+      <div id="search-results" class="space-y-1.5 max-h-48 overflow-y-auto thin-scroll"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL (API Key + Threshold Sliders) ==================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-3xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Settings & Alert Thresholds</h3>
+        <button onclick="closeSettingsModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Threshold Sliders -->
+      <div class="space-y-3">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Anti-Fatigue Alert Thresholds</div>
+        <div>
+          <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+            <span>Heavy Rain Chance</span>
+            <span id="lbl-thresh-rain" class="text-emerald-700">60%</span>
+          </div>
+          <input id="thresh-rain" type="range" min="30" max="90" value="60" oninput="updateThresholds()" class="w-full accent-emerald-600" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+            <span>Extreme Heat</span>
+            <span id="lbl-thresh-heat" class="text-amber-600">38°C</span>
+          </div>
+          <input id="thresh-heat" type="range" min="32" max="46" value="38" oninput="updateThresholds()" class="w-full accent-amber-500" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+            <span>Strong Wind</span>
+            <span id="lbl-thresh-wind" class="text-rose-600">35 km/h</span>
+          </div>
+          <input id="thresh-wind" type="range" min="20" max="65" value="35" oninput="updateThresholds()" class="w-full accent-rose-500" />
+        </div>
+      </div>
+
+      <!-- Optional OpenWeatherMap Key -->
+      <div class="pt-3 border-t border-slate-100 space-y-2">
+        <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Optional OpenWeatherMap API Key</label>
+        <input id="owm-key-input" type="password" placeholder="Leave blank to use free Open-Meteo API" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs outline-none focus:border-emerald-500" />
+        <button onclick="saveSettings()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-lg flex items-center gap-2 no-print">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toast-text">Saved</span>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    const PRESET_VILLAGES = [
+      { name: 'Dakamarri, AP', lat: 17.9922, lon: 83.4281 },
+      { name: 'Guntur, AP', lat: 16.3067, lon: 80.4365 },
+      { name: 'Warangal, TS', lat: 17.9689, lon: 79.5941 },
+      { name: 'Anakapalle, AP', lat: 17.6868, lon: 83.0081 },
+      { name: 'Rajahmundry, AP', lat: 17.0005, lon: 81.8040 },
+      { name: 'Kurnool, AP', lat: 15.8281, lon: 78.0373 }
+    ];
+
+    const CROPS = {
+      paddy: { en: 'Paddy', te: 'వరి' },
+      cotton: { en: 'Cotton', te: 'పత్తి' },
+      chilli: { en: 'Chilli', te: 'మిరప' },
+      maize: { en: 'Maize', te: 'మొక్కజొన్న' },
+      groundnut: { en: 'Groundnut', te: 'వేరుశనగ' },
+      sugarcane: { en: 'Sugarcane', te: 'చెరకు' },
+      tomato: { en: 'Tomato', te: 'టమాటా' }
+    };
+
+    const STAGES = {
+      sowing: { en: 'Sowing', te: 'విత్తే దశ' },
+      vegetative: { en: 'Vegetative', te: 'పెరుగుదల దశ' },
+      flowering: { en: 'Flowering', te: 'పూత దశ' },
+      harvest: { en: 'Harvest', te: 'కోత దశ' }
+    };
+
+    const state = {
+      lang: 'te',
+      channel: 'telegram',
+      scenario: 'live',
+      location: { ...PRESET_VILLAGES[0] },
+      cropId: 'paddy',
+      stage: 'vegetative',
+      thresholds: { rain: 60, heat: 38, wind: 35 },
+      owmKey: localStorage.getItem('kisan_owm_key') || '',
+      liveWeather: null,
+      activeWeather: null,
+      sourceLabel: 'Live: Open-Meteo',
+      isSpeaking: false,
+      searchTimer: null
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('owm-key-input').value = state.owmKey;
+      renderPresetChips();
+      renderAlertLog();
+      updateSubCount();
+      initWeatherEffects();
+      lucide.createIcons();
+      fetchWeather();
+    });
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function setLanguage(lang) {
+      state.lang = lang;
+      if (state.isSpeaking) stopSpeech();
+      document.getElementById('lang-te-btn').className = lang === 'te'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold font-te transition bg-emerald-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold font-te transition text-slate-600 hover:text-slate-900';
+      document.getElementById('lang-en-btn').className = lang === 'en'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-emerald-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-600 hover:text-slate-900';
+      renderAll();
+    }
+
+    function setScenario(sc) {
+      state.scenario = sc;
+      document.querySelectorAll('.scen-btn').forEach(btn => {
+        const active = btn.dataset.scenario === sc;
+        btn.className = active
+          ? 'scen-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition bg-emerald-600 text-white border-emerald-600'
+          : 'scen-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+      });
+      applyScenario();
+    }
+
+    function setCrop(id) { state.cropId = id; renderAll(); }
+    function setStage(st) { state.stage = st; renderAll(); }
+    function setChannel(ch) {
+      state.channel = ch;
+      document.querySelectorAll('.ch-btn').forEach(btn => {
+        const active = btn.dataset.ch === ch;
+        const colors = { telegram: 'bg-sky-600', whatsapp: 'bg-emerald-600', sms: 'bg-slate-800' };
+        btn.className = active
+          ? `ch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold ${colors[ch]} text-white transition`
+          : 'ch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 transition';
+      });
+      renderChatPreview();
+    }
+
+    // ---------- Modals ----------
+    function openVillageModal() { document.getElementById('village-modal').classList.remove('hidden'); lucide.createIcons(); }
+    function closeVillageModal() { document.getElementById('village-modal').classList.add('hidden'); }
+    function openSettingsModal() { document.getElementById('settings-modal').classList.remove('hidden'); lucide.createIcons(); }
+    function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
+
+    function updateThresholds() {
+      state.thresholds.rain = Number(document.getElementById('thresh-rain').value);
+      state.thresholds.heat = Number(document.getElementById('thresh-heat').value);
+      state.thresholds.wind = Number(document.getElementById('thresh-wind').value);
+      document.getElementById('lbl-thresh-rain').textContent = state.thresholds.rain + '%';
+      document.getElementById('lbl-thresh-heat').textContent = state.thresholds.heat + '°C';
+      document.getElementById('lbl-thresh-wind').textContent = state.thresholds.wind + ' km/h';
+      renderAll();
+    }
+
+    function saveSettings() {
+      state.owmKey = document.getElementById('owm-key-input').value.trim();
+      localStorage.setItem('kisan_owm_key', state.owmKey);
+      closeSettingsModal();
+      showToast('Settings saved');
+      fetchWeather();
+    }
+
+    // ---------- Village Selection & Open-Meteo Geocoding ----------
+    function renderPresetChips() {
+      document.getElementById('preset-chips').innerHTML = PRESET_VILLAGES.map(v => `
+        <button onclick='selectVillage(${JSON.stringify(v)})' class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-[11px] font-semibold text-slate-700 transition">
+          ${v.name}
+        </button>
+      `).join('');
+    }
+
+    function selectVillage(v) {
+      state.location = { ...v };
+      closeVillageModal();
+      showToast(`Location: ${v.name}`);
+      fetchWeather();
+    }
+
+    function handleVillageSearch(q) {
+      clearTimeout(state.searchTimer);
+      const wrap = document.getElementById('search-results');
+      if (q.trim().length < 2) { wrap.innerHTML = ''; return; }
+      state.searchTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=en&format=json`);
+          const data = await res.json();
+          const list = data.results || [];
+          wrap.innerHTML = list.length ? list.map(r => {
+            const label = [r.name, r.admin1].filter(Boolean).join(', ');
+            return `<button onclick='selectVillage(${JSON.stringify({ name: label, lat: r.latitude, lon: r.longitude })})' class="w-full text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-xs font-semibold text-slate-800 flex justify-between">
+              <span>${label}</span><span class="text-[10px] font-mono text-slate-400">${r.latitude.toFixed(2)}, ${r.longitude.toFixed(2)}</span>
+            </button>`;
+          }).join('') : '<div class="text-xs text-slate-400 text-center py-2">No villages found</div>';
+        } catch {
+          wrap.innerHTML = '<div class="text-xs text-amber-600 text-center py-2">Search unavailable offline</div>';
+        }
+      }, 300);
+    }
+
+    function useGPSLocation() {
+      if (!navigator.geolocation) { showToast('GPS not supported'); return; }
+      showToast('Getting GPS location...');
+      navigator.geolocation.getCurrentPosition(
+        pos => selectVillage({ name: 'My GPS Location', lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        () => showToast('Location permission denied')
+      );
+    }
+
+    // ---------- Weather API + Offline Cache ----------
+    async function fetchWeather() {
+      try {
+        if (!navigator.onLine) throw new Error('Offline');
+        const { lat, lon } = state.location;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&hourly=precipitation_probability,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('API Error');
+        const d = await res.json();
+        const nowH = new Date().getHours();
+        const hourly = [];
+        for (let i = nowH; i < nowH + 24; i++) {
+          if (!d.hourly?.time?.[i]) break;
+          hourly.push({
+            label: new Date(d.hourly.time[i]).toLocaleTimeString('en-IN', { hour: 'numeric', hour12: true }),
+            rain: d.hourly.precipitation_probability?.[i] ?? 10,
+            wind: Math.round(d.hourly.wind_speed_10m?.[i] ?? 12),
+            hum: Math.round(d.hourly.relative_humidity_2m?.[i] ?? 60)
+          });
+        }
+        state.liveWeather = {
+          temp: Math.round(d.current.temperature_2m),
+          humidity: Math.round(d.current.relative_humidity_2m),
+          wind: Math.round(d.current.wind_speed_10m),
+          rainProb: d.daily.precipitation_probability_max?.[0] ?? 10,
+          code: d.current.weather_code,
+          condition: codeToText(d.current.weather_code),
+          days: d.daily.time.map((t, i) => ({
+            label: i === 0 ? 'Today' : new Date(t + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' }),
+            max: Math.round(d.daily.temperature_2m_max[i]),
+            min: Math.round(d.daily.temperature_2m_min[i]),
+            rain: d.daily.precipitation_probability_max[i] ?? 0,
+            code: d.daily.weather_code[i]
+          })),
+          hourly: hourly.length ? hourly : synthHourly(15, Math.round(d.current.wind_speed_10m))
+        };
+        state.sourceLabel = 'Live: Open-Meteo';
+        document.getElementById('offline-banner').classList.add('hidden');
+        localStorage.setItem('kisan_cache_v2', JSON.stringify({ weather: state.liveWeather, ts: Date.now() }));
+      } catch {
+        const cached = localStorage.getItem('kisan_cache_v2');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          state.liveWeather = parsed.weather;
+          const timeStr = new Date(parsed.ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+          state.sourceLabel = `Cached (${timeStr})`;
+          document.getElementById('offline-banner-text').textContent = `Offline Mode — cached forecast from ${timeStr}`;
+          document.getElementById('offline-banner').classList.remove('hidden');
+        } else {
+          state.liveWeather = {
+            temp: 28, humidity: 64, wind: 14, rainProb: 15, code: 2, condition: 'Partly Cloudy',
+            days: ['Today', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => ({ label: l, max: 29, min: 21, rain: i === 1 ? 25 : 10, code: i === 1 ? 2 : 0 })),
+            hourly: synthHourly(15, 14)
+          };
+          state.sourceLabel = 'Demo Fallback';
+        }
+      }
+      applyScenario();
+    }
+
+    function synthHourly(baseRain, baseWind) {
+      const h = new Date().getHours();
+      return Array.from({ length: 24 }, (_, i) => {
+        const hr = (h + i) % 24;
+        const calm = hr >= 6 && hr <= 9;
+        const aft = hr >= 12 && hr <= 16;
+        const dt = new Date(); dt.setHours(hr, 0, 0, 0);
+        return {
+          label: dt.toLocaleTimeString('en-IN', { hour: 'numeric', hour12: true }),
+          rain: Math.max(0, Math.min(100, Math.round(baseRain + (aft ? 10 : calm ? -15 : 0)))),
+          wind: Math.max(4, Math.round(baseWind + (aft ? 6 : calm ? -6 : 0))),
+          hum: 60
+        };
+      });
+    }
+
+    function applyScenario() {
+      const w = JSON.parse(JSON.stringify(state.liveWeather));
+      if (state.scenario === 'rain') {
+        w.temp = 24; w.humidity = 92; w.wind = 24; w.rainProb = 75; w.condition = 'Heavy Rain'; w.code = 65;
+        w.days[0].rain = 75; w.hourly = synthHourly(75, 24);
+      } else if (state.scenario === 'heat') {
+        w.temp = 42; w.humidity = 26; w.wind = 12; w.rainProb = 5; w.condition = 'Heat Wave'; w.code = 0;
+        w.days[0].max = 42; w.hourly = synthHourly(5, 12);
+      } else if (state.scenario === 'wind') {
+        w.temp = 27; w.humidity = 68; w.wind = 48; w.rainProb = 45; w.condition = 'Strong Winds'; w.code = 95;
+        w.days[0].rain = 45; w.hourly = synthHourly(45, 48);
+      }
+      state.activeWeather = w;
+      renderAll();
+    }
+
+    function codeToText(c) {
+      if (c === 0) return 'Clear Sky';
+      if (c <= 3) return 'Partly Cloudy';
+      if (c <= 48) return 'Foggy';
+      if (c <= 67) return 'Rain';
+      if (c <= 82) return 'Showers';
+      return 'Storm';
+    }
+    function codeToIcon(c) {
+      if (c === 0) return 'sun';
+      if (c <= 3) return 'cloud-sun';
+      if (c <= 67) return 'cloud-rain';
+      return 'cloud-lightning';
+    }
+
+    // ---------- Rule Engine (Req 04 + Bonus Tip + Stage) ----------
+    function evaluate() {
+      const w = state.activeWeather;
+      const t = state.thresholds;
+      const triggers = [];
+      if (w.rainProb >= t.rain) triggers.push({ type: 'rain', en: `Heavy Rain (${w.rainProb}%)`, te: `భారీ వర్షం (${w.rainProb}%)` });
+      if (w.temp >= t.heat) triggers.push({ type: 'heat', en: `Extreme Heat (${w.temp}°C)`, te: `తీవ్ర ఎండ (${w.temp}°C)` });
+      if (w.wind >= t.wind) triggers.push({ type: 'wind', en: `Strong Wind (${w.wind} km/h)`, te: `బలమైన గాలులు (${w.wind} km/h)` });
+
+      const type = triggers[0]?.type || 'normal';
+      const crop = CROPS[state.cropId];
+      const st = STAGES[state.stage];
+
+      const base = {
+        rain: { te: `${crop.te} పొలంలో ఈరోజు పురుగుమందు పిచికారీ ఆపండి మరియు నీటి కాలువలు శుభ్రం చేయండి.`, en: `Do not spray pesticide on ${crop.en} today; keep field drainage clear.` },
+        heat: { te: `${crop.te} పంటకు సాయంత్రం వేళల్లో తేలికపాటి నీటి తడి పెట్టండి. మధ్యాహ్నం ఎండలో పని తగ్గించండి.`, en: `Apply light evening irrigation to ${crop.en} and avoid midday heat.` },
+        wind: { te: `బలమైన గాలుల వల్ల ${crop.te} లో పిచికారీ వాయిదా వేసి, మొక్కలకు ఊతం ఇవ్వండి.`, en: `Postpone spraying on ${crop.en} due to wind drift and secure plant supports.` },
+        normal: { te: `${crop.te} సాగుకు వాతావరణం అనుకూలంగా ఉంది. ఉదయం వేళల్లో సాధారణ పనులు చేయండి.`, en: `Weather is favorable for ${crop.en}. Proceed with routine morning fieldwork.` }
+      }[type];
+
+      if (type === 'rain' && state.stage === 'harvest') {
+        base.te += ' కోసిన ధాన్యాన్ని తడవకుండా కప్పండి.';
+        base.en += ' Cover harvested grain immediately.';
+      }
+      if (type === 'heat' && state.stage === 'flowering') {
+        base.te += ' పూత రాలకుండా తగిన తేమ ఉంచండి.';
+        base.en += ' Keep soil moist to prevent flower drop.';
+      }
+
+      return { isCritical: triggers.length > 0, type, triggers, crop, st, advice: base };
+    }
+
+    function buildMessage() {
+      const w = state.activeWeather;
+      const ev = evaluate();
+      if (state.lang === 'te') {
+        const head = ev.isCritical ? `🚨 కిసాన్ అలర్ట్: ${ev.triggers.map(x => x.te).join(', ')}` : `✅ కిసాన్ అలర్ట్: సాధారణ వాతావరణం`;
+        return `${head}\n📍 ${state.location.name}\n🌾 ${ev.crop.te} • ${ev.st.te}\n🌡️ ${w.temp}°C | 🌧️ ${w.rainProb}% | 💨 ${w.wind} km/h\n👉 ${ev.advice.te}`;
+      }
+      const head = ev.isCritical ? `🚨 KisanAlert: ${ev.triggers.map(x => x.en).join(', ')}` : `✅ KisanAlert: Quiet Mode (All Clear)`;
+      return `${head}\n📍 ${state.location.name}\n🌾 ${ev.crop.en} • ${ev.st.en}\n🌡️ ${w.temp}°C | 🌧️ ${w.rainProb}% | 💨 ${w.wind} km/h\n👉 ${ev.advice.en}`;
+    }
+
+    // ---------- Renderers ----------
+    function renderAll() {
+      if (!state.activeWeather) return;
+      updateWeatherBackground();
+      renderHero();
+      renderStatus();
+      renderAdvisory();
+      renderSprayWindow();
+      renderChatPreview();
+      document.getElementById('print-meta').textContent = `${state.location.name} (${state.location.lat.toFixed(4)}, ${state.location.lon.toFixed(4)}) • ${new Date().toLocaleString('en-IN')}`;
+      lucide.createIcons();
+    }
+
+    // ---------- Dynamic Weather-Reactive Background Engine ----------
+    let rainAnimId = null;
+    let rainDrops = [];
+    let currentBgMode = 'normal';
+
+    function initWeatherEffects() {
+      // Populate wind streaks & drifting leaves once
+      const windLayer = document.getElementById('wind-layer');
+      let html = '';
+      for (let i = 0; i < 14; i++) {
+        const top = 6 + (i * 6.8);
+        const w = 120 + (i % 4) * 55;
+        const dur = 1.6 + (i % 5) * 0.45;
+        const delay = -(i * 0.4);
+        html += `<div class="wind-line" style="top:${top}%;width:${w}px;animation-duration:${dur}s;animation-delay:${delay}s;"></div>`;
+      }
+      const leaves = ['🍃', '🍂', '🌿'];
+      for (let i = 0; i < 7; i++) {
+        const top = 10 + (i * 12);
+        const dur = 4.5 + (i % 3) * 1.4;
+        const delay = -(i * 0.9);
+        html += `<span class="wind-leaf" style="top:${top}%;animation-duration:${dur}s;animation-delay:${delay}s;">${leaves[i % 3]}</span>`;
+      }
+      windLayer.innerHTML = html;
+
+      // Setup responsive rain canvas
+      resizeRainCanvas();
+      window.addEventListener('resize', resizeRainCanvas);
+    }
+
+    function resizeRainCanvas() {
+      const canvas = document.getElementById('rain-canvas');
+      if (!canvas) return;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      rainDrops = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        len: 14 + Math.random() * 14,
+        speed: 9 + Math.random() * 7
+      }));
+    }
+
+    function animateRain() {
+      if (currentBgMode !== 'rain') { rainAnimId = null; return; }
+      const canvas = document.getElementById('rain-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.42)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (const d of rainDrops) {
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - 4, d.y + d.len);
+        d.x -= 2.2;
+        d.y += d.speed;
+        if (d.y > canvas.height) {
+          d.y = -d.len;
+          d.x = Math.random() * (canvas.width + 120);
+        }
+      }
+      ctx.stroke();
+      rainAnimId = requestAnimationFrame(animateRain);
+    }
+
+    function updateWeatherBackground() {
+      const ev = evaluate();
+      const bg = document.getElementById('weather-bg');
+      const nextMode = ev.type || 'normal';
+      currentBgMode = nextMode;
+      bg.className = `mode-${nextMode} no-print`;
+      if (nextMode === 'rain' && !rainAnimId) {
+        animateRain();
+      }
+    }
+
+    function renderHero() {
+      const w = state.activeWeather;
+      const loc = state.location;
+      const navVillage = document.getElementById('nav-village-name');
+      if (navVillage) navVillage.textContent = loc.name;
+      const heroLoc = document.getElementById('hero-location-name');
+      if (heroLoc) heroLoc.textContent = loc.name;
+      const heroCoords = document.getElementById('hero-coords');
+      if (heroCoords) heroCoords.textContent = `${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E`;
+      document.getElementById('hero-temp').textContent = `${w.temp}°`;
+      document.getElementById('hero-condition').textContent = w.condition;
+      const iconEl = document.getElementById('hero-cond-icon');
+      if (iconEl) iconEl.setAttribute('data-lucide', codeToIcon(w.code));
+      document.getElementById('hero-timestamp').textContent = `Updated ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`;
+      document.getElementById('hero-source-badge').textContent = state.scenario === 'live' ? state.sourceLabel : `Sim: ${state.scenario.toUpperCase()}`;
+      document.getElementById('hero-rain-prob').textContent = `${w.rainProb}%`;
+      document.getElementById('hero-humidity').textContent = `${w.humidity}%`;
+      document.getElementById('hero-wind').innerHTML = `${w.wind} <span class="text-xs font-semibold">km/h</span>`;
+
+      document.getElementById('forecast-5day').innerHTML = (w.days || []).map(d => `
+        <div class="rounded-2xl bg-white/10 border border-white/15 py-2 px-1.5 text-center">
+          <div class="text-[11px] font-bold text-emerald-100">${d.label}</div>
+          <div class="my-1 flex justify-center"><i data-lucide="${codeToIcon(d.code)}" class="w-4 h-4 text-white"></i></div>
+          <div class="text-xs font-extrabold">${d.max}° <span class="text-[10px] font-normal text-emerald-100/75">${d.min}°</span></div>
+          <div class="text-[10px] font-semibold text-sky-200 mt-0.5">💧${d.rain}%</div>
+        </div>
+      `).join('');
+    }
+
+    function renderStatus() {
+      const ev = evaluate();
+      const pill = document.getElementById('status-pill');
+      const banner = document.getElementById('status-banner');
+      const iconWrap = document.getElementById('status-icon-wrap');
+      const iconEl = document.getElementById('status-icon');
+      const headline = document.getElementById('status-headline');
+      const subline = document.getElementById('status-subline');
+
+      if (!ev.isCritical) {
+        pill.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1';
+        pill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Quiet Mode';
+        banner.className = 'rounded-2xl p-4 bg-emerald-50 border border-emerald-200 flex items-start gap-3';
+        iconWrap.className = 'w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0';
+        iconEl.setAttribute('data-lucide', 'shield-check');
+        headline.className = 'text-sm font-extrabold text-emerald-950 font-te leading-snug';
+        headline.textContent = state.lang === 'te' ? 'అంతా సురక్షితం — తీవ్రమైన హెచ్చరిక లేదు' : 'All Clear — No Critical Alert';
+        subline.className = 'text-xs text-emerald-800/80 mt-0.5 font-te';
+        subline.textContent = state.lang === 'te' ? 'ప్రస్తుత వాతావరణం పరిమితుల్లో ఉంది.' : 'Thresholds not breached.';
+      } else {
+        const isHeat = ev.type === 'heat';
+        pill.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isHeat ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'} flex items-center gap-1`;
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${isHeat ? 'bg-amber-500' : 'bg-rose-500'} live-dot"></span> Critical Alert`;
+        banner.className = `rounded-2xl p-4 ${isHeat ? 'bg-amber-50 border-amber-300' : 'bg-rose-50 border-rose-300'} border flex items-start gap-3`;
+        iconWrap.className = `w-10 h-10 rounded-xl ${isHeat ? 'bg-amber-500' : 'bg-rose-600'} text-white flex items-center justify-center shrink-0`;
+        iconEl.setAttribute('data-lucide', 'alert-triangle');
+        headline.className = `text-sm font-extrabold ${isHeat ? 'text-amber-950' : 'text-rose-950'} font-te leading-snug`;
+        headline.textContent = state.lang === 'te' ? ev.triggers.map(x => x.te).join(' • ') : ev.triggers.map(x => x.en).join(' • ');
+        subline.className = `text-xs ${isHeat ? 'text-amber-800/90' : 'text-rose-800/90'} mt-0.5 font-te`;
+        subline.textContent = state.lang === 'te' ? 'తక్షణమే దిగువ సూచనలను పాటించండి.' : 'Follow the crop advisory below immediately.';
+      }
+    }
+
+    function renderAdvisory() {
+      const ev = evaluate();
+      document.getElementById('rule-tag').textContent = `${state.cropId} + ${state.stage} + ${ev.type}`;
+      document.getElementById('advice-primary').textContent = state.lang === 'te' ? ev.advice.te : ev.advice.en;
+      document.getElementById('advice-secondary').textContent = state.lang === 'te' ? ev.advice.en : ev.advice.te;
+
+      const items = ev.type === 'rain' ? [
+        { id: 'r1', te: 'ఈరోజు పిచికారీ ఆపండి', en: 'Delay pesticide spray today' },
+        { id: 'r2', te: 'నీటి కాలువలు శుభ్రం చేయండి', en: 'Clear field drainage channels' },
+        { id: 'r3', te: 'ధాన్యాన్ని తడవకుండా కప్పండి', en: 'Cover harvested grain' }
+      ] : ev.type === 'heat' ? [
+        { id: 'h1', te: 'సాయంత్రం తేలికపాటి నీరు పెట్టండి', en: 'Light evening irrigation' },
+        { id: 'h2', te: 'మధ్యాహ్నం ఎండలో పని తగ్గించండి', en: 'Avoid peak midday work' },
+        { id: 'h3', te: 'మల్చింగ్ ద్వారా తేమ కాపాడండి', en: 'Use mulching for moisture' }
+      ] : ev.type === 'wind' ? [
+        { id: 'w1', te: 'పిచికారీ పూర్తిగా వాయిదా వేయండి', en: 'Postpone spraying (drift)' },
+        { id: 'w2', te: 'మొక్కలకు ఊతం బలోపేతం చేయండి', en: 'Secure plant stakes' },
+        { id: 'w3', te: 'టార్పాలిన్లు గట్టిగా కట్టండి', en: 'Tie down tarpaulins' }
+      ] : [
+        { id: 'n1', te: 'సాధారణ పంట పరిశీలన', en: 'Routine crop scouting' },
+        { id: 'n2', te: '5 రోజుల వర్ష సూచన చూడండి', en: 'Check 5-day rain chance' },
+        { id: 'n3', te: 'ఉదయం వేళల్లో పిచికారీ చేయండి', en: 'Schedule spray in morning' }
+      ];
+
+      const key = `kisan_chk_${ev.type}_${state.stage}`;
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      let done = 0;
+      document.getElementById('checklist-items').innerHTML = items.map(it => {
+        const chk = !!saved[it.id];
+        if (chk) done++;
+        return `<label class="flex items-center gap-2.5 px-3 py-2 rounded-xl border cursor-pointer transition text-xs font-semibold ${chk ? 'bg-emerald-50 border-emerald-300 text-emerald-900 line-through opacity-75' : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'}">
+          <input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleChk('${key}','${it.id}',this.checked)" class="accent-emerald-600 w-3.5 h-3.5 rounded" />
+          <span class="font-te">${state.lang === 'te' ? it.te : it.en}</span>
+        </label>`;
+      }).join('');
+      document.getElementById('checklist-count').textContent = `${done}/${items.length}`;
+      document.getElementById('checklist-bar').style.width = `${Math.round((done / items.length) * 100)}%`;
+    }
+
+    function toggleChk(key, id, val) {
+      const s = JSON.parse(localStorage.getItem(key) || '{}');
+      s[id] = val;
+      localStorage.setItem(key, JSON.stringify(s));
+      renderAdvisory();
+    }
+
+    function renderSprayWindow() {
+      const list = state.activeWeather.hourly || synthHourly(state.activeWeather.rainProb, state.activeWeather.wind);
+      const goHours = [];
+      document.getElementById('spray-timeline').innerHTML = list.map(s => {
+        let st = 'go';
+        if (s.rain >= 50 || s.wind >= 28) st = 'nogo';
+        else if (s.rain >= 25 || s.wind >= 18) st = 'wait';
+        if (st === 'go') goHours.push(s.label);
+        const cls = st === 'go' ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : st === 'wait' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-rose-50 border-rose-300 text-rose-900';
+        const dot = st === 'go' ? 'bg-emerald-500' : st === 'wait' ? 'bg-amber-400' : 'bg-rose-500';
+        return `<div class="snap-start shrink-0 w-20 rounded-2xl border p-2 text-center ${cls}">
+          <div class="text-[10px] font-bold">${s.label}</div>
+          <div class="my-1 flex justify-center"><span class="w-2.5 h-2.5 rounded-full ${dot}"></span></div>
+          <div class="text-[10px] font-semibold">💧${s.rain}%</div>
+          <div class="text-[10px] opacity-80">💨${s.wind}</div>
+        </div>`;
+      }).join('');
+      document.getElementById('spray-best-pill').textContent = goHours.length ? `Best: ${goHours[0]} – ${goHours[Math.min(3, goHours.length - 1)]}` : 'No safe window';
+      document.getElementById('spray-go-count').textContent = `${goHours.length} safe hrs`;
+    }
+
+    function renderChatPreview() {
+      const msg = buildMessage();
+      document.getElementById('chat-bubble').textContent = msg;
+      document.getElementById('chat-header-title').innerHTML = state.channel === 'telegram'
+        ? '<i data-lucide="send" class="w-3.5 h-3.5"></i> KisanAlert Bot (Telegram)'
+        : state.channel === 'whatsapp'
+        ? '<i data-lucide="message-circle" class="w-3.5 h-3.5"></i> KisanAlert (WhatsApp)'
+        : '<i data-lucide="smartphone" class="w-3.5 h-3.5"></i> KISAN-SMS Gateway';
+      document.getElementById('share-tg').href = `https://t.me/share/url?url=${encodeURIComponent(location.href)}&text=${encodeURIComponent(msg)}`;
+      document.getElementById('share-wa').href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    }
+
+    function copyAlertMessage() {
+      const ta = document.createElement('textarea');
+      ta.value = buildMessage();
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Alert copied to clipboard');
+    }
+
+    // ---------- Voice Read-Aloud ----------
+    function toggleSpeech() {
+      if (!('speechSynthesis' in window)) { showToast('Speech not supported'); return; }
+      if (state.isSpeaking) { stopSpeech(); return; }
+      const ev = evaluate();
+      const u = new SpeechSynthesisUtterance(state.lang === 'te' ? ev.advice.te : ev.advice.en);
+      u.lang = state.lang === 'te' ? 'te-IN' : 'en-IN';
+      u.rate = 0.92;
+      u.onstart = () => {
+        state.isSpeaking = true;
+        document.getElementById('voice-btn').classList.add('speaking-pulse', 'bg-emerald-700');
+        document.getElementById('voice-btn-label').textContent = state.lang === 'te' ? 'ఆపండి / Stop' : 'Stop Reading';
+      };
+      u.onend = u.onerror = () => stopSpeech();
+      window.speechSynthesis.speak(u);
+    }
+    function stopSpeech() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      state.isSpeaking = false;
+      document.getElementById('voice-btn').classList.remove('speaking-pulse', 'bg-emerald-700');
+      document.getElementById('voice-btn-label').textContent = 'వినండి / Listen';
+    }
+
+    // ---------- Alert History Log & 10-Min Cooldown ----------
+    function simulateDelivery() {
+      const ev = evaluate();
+      const cp = document.getElementById('cooldown-pill');
+      const ct = document.getElementById('cooldown-text');
+      const log = JSON.parse(localStorage.getItem('kisan_log_v2') || '[]');
+      const now = Date.now();
+      const timeStr = new Date(now).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+      if (!ev.isCritical) {
+        cp.classList.remove('hidden');
+        ct.textContent = 'Suppressed: Quiet Mode (no threshold breached).';
+        showToast('Suppressed (Quiet Mode)');
+        return;
+      }
+      const dup = log.find(x => x.village === state.location.name && x.type === ev.type && (now - x.ts) < 600000 && !x.suppressed);
+      if (dup) {
+        cp.classList.remove('hidden');
+        ct.textContent = `Suppressed duplicate: ${ev.type.toUpperCase()} for ${state.location.name} (< 10 min ago).`;
+        log.unshift({ ts: now, timeStr, village: state.location.name, type: ev.type, label: 'Suppressed', ch: state.channel.toUpperCase(), suppressed: true });
+        localStorage.setItem('kisan_log_v2', JSON.stringify(log.slice(0, 12)));
+        renderAlertLog();
+        showToast('Duplicate suppressed');
+        return;
+      }
+      cp.classList.add('hidden');
+      log.unshift({ ts: now, timeStr, village: state.location.name, type: ev.type, label: ev.triggers[0].en, ch: state.channel.toUpperCase(), suppressed: false });
+      localStorage.setItem('kisan_log_v2', JSON.stringify(log.slice(0, 12)));
+      renderAlertLog();
+      showToast(`Simulated ${state.channel.toUpperCase()} alert logged`);
+    }
+
+    function renderAlertLog() {
+      const log = JSON.parse(localStorage.getItem('kisan_log_v2') || '[]');
+      const body = document.getElementById('alert-log-body');
+      if (!log.length) {
+        body.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-400 text-xs">No alerts yet. Trigger Rain/Heat/Wind & click <b>Simulate</b>.</td></tr>';
+        return;
+      }
+      body.innerHTML = log.map(x => `
+        <tr>
+          <td class="py-2.5 text-slate-500 font-mono text-[11px]">${x.timeStr}</td>
+          <td class="py-2.5 font-semibold text-slate-800">${x.village.split(',')[0]}</td>
+          <td class="py-2.5">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${x.suppressed ? 'bg-slate-200 text-slate-600' : x.type === 'heat' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}">
+              ${x.suppressed ? 'Suppressed' : x.label}
+            </span>
+          </td>
+          <td class="py-2.5 text-right font-mono text-[10px] text-slate-500">${x.ch}</td>
+        </tr>
+      `).join('');
+    }
+
+    function clearAlertLog() {
+      localStorage.removeItem('kisan_log_v2');
+      document.getElementById('cooldown-pill').classList.add('hidden');
+      renderAlertLog();
+      showToast('Log cleared');
+    }
+
+    // ---------- Subscribe Farmer ----------
+    function saveSubscriber(e) {
+      e.preventDefault();
+      const name = document.getElementById('sub-name').value.trim();
+      const phone = document.getElementById('sub-phone').value.trim();
+      const list = JSON.parse(localStorage.getItem('kisan_subs_v2') || '[]');
+      list.push({ name, phone, village: state.location.name });
+      localStorage.setItem('kisan_subs_v2', JSON.stringify(list));
+      e.target.reset();
+      updateSubCount();
+      showToast(`${name} subscribed!`);
+    }
+    function updateSubCount() {
+      const list = JSON.parse(localStorage.getItem('kisan_subs_v2') || '[]');
+      document.getElementById('sub-count-badge').textContent = `${list.length} saved`;
+    }
+
+    function printAdvisory() { window.print(); }
+  </script>
+</body>
+</html>
